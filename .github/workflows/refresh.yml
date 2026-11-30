@@ -25,10 +25,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data.json
+          git rm -q --ignore-unmatch data.json || true
+          git add -A
           if git diff --staged --quiet; then
             echo "no change"
           else
-            git commit -m "refresh data.json"
+            git commit -m "refresh data.enc"
+            git pull --rebase --autostash
             git push
           fi
