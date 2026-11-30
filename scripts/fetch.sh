@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# 抓取電子名片後端（Apps Script）各客戶統計，輸出 data.json。
+# 用途：營運總覽頁改讀這份同源快取，避免瀏覽器即時直連 Apps Script 時
+#       因該端點間歇性卡死（~50-60% 成功率）而整頁轉圈。
+# 由 .github/workflows/refresh.yml 定時執行。
+set -u
+
+EXEC="${EXEC_URL:-https://script.google.com/macros/s/AKfycbz6-2txbuJk2l3xJCWM7KoemrFPM-rpZuxvcd2A8Jk126LTu5qhBZgup7dicVsA3649/exec}"
+KEY="${OP_KEY:-}"
+if [ -z "$KEY" ]; then echo "OP_KEY missing" >&2; exit 1; fi
+
+# 客戶清單（與 index.html 的 DEFAULTS 同步）
+SLUGS="chunmei tc-fez-glass be robert quanzhi cavin carolyn ethan movenpick-sofa linmu jerrywu cc glazier jet juhui"
+
+# 抓一個 query，最多重試 6 次（吸收 Apps Script 的間歇卡死）
+fetch() {
+  local q="$1" b=""
+  for _ in 1 2 3 4 5 6; do
+    b=$(curl -sL --http1.1 -m 25 "$EXEC?$q&key=$KEY" || true)
+    if printf '%s' "$b" | grep -q '"ok":true'; then printf '%s' "$b"; return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+tmp="$(mktemp)"
+printf '{"updated":%s,"rows":{' "$(date +%s)000" > "$tmp"
+first=1
+for s in $SLUGS; do
+  d="$(fetch "stats=$s" || true)"
+  e="$(fetch "errs=$s" || true)"
+  [ $first -eq 0 ] && printf ',' >> "$tmp"
+  first=0
+  printf '"%s":{"d":%s,"e":%s}' "$s" "${d:-null}" "${e:-null}" >> "$tmp"
+done
+printf '}}\n' >> "$tmp"
+mv "$tmp" data.json
+echo "wrote data.json ($(wc -c < data.json) bytes)"

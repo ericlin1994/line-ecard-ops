@@ -178,7 +178,11 @@ function saveIgnore(l){localStorage.setItem(IGN_K,JSON.stringify(l))}
 function show(which){$('login').classList.toggle('hidden',which!=='login');$('app').classList.toggle('hidden',which!=='app')}
 
 function call(q){
- return fetch(API+'?'+q+'&key='+encodeURIComponent(getKey())).then(function(r){return r.json()});
+ // 加 8 秒逾時：Apps Script 端點會間歇性卡死，逾時就當失敗，不讓整頁卡住
+ var ctl=new AbortController(),tm=setTimeout(function(){ctl.abort()},8000);
+ return fetch(API+'?'+q+'&key='+encodeURIComponent(getKey()),{signal:ctl.signal})
+  .then(function(r){return r.json()})
+  .then(function(v){clearTimeout(tm);return v},function(e){clearTimeout(tm);throw e});
 }
 function forbid(){
  localStorage.removeItem(KEY_K);
@@ -225,22 +229,22 @@ function fetchAll(){
  var list=loadList();
  $('appMsg').textContent='';
  $('status').textContent='讀取中…';
- var denied=false;
- return Promise.all(list.map(function(c){
-  // errs 端點可能尚未部署：失敗一律當作沒有資料，不影響該列
-  var pe=call('errs='+encodeURIComponent(c.slug)).then(function(x){return x&&x.ok&&x.reasons?x:null}).catch(function(){return null});
-  return Promise.all([call('stats='+encodeURIComponent(c.slug)),pe]).then(function(res){
-   var d=res[0],e=res[1];
-   if(d&&d.error==='forbidden'){denied=true;return{slug:c.slug,name:c.name,fail:true}}
+ // 讀同源快取 data.json（由 GitHub Action 每 10 分鐘用 curl 重試抓取、保證讀得到），
+ // 不再即時直連 Apps Script（該端點間歇性卡死，會讓整頁轉圈）。
+ return fetch('data.json?_='+Date.now()).then(function(r){return r.json()}).then(function(j){
+  var m=(j&&j.rows)||{};
+  var r=list.map(function(c){
+   var rec=m[c.slug],d=rec&&rec.d,e=rec&&rec.e;
    if(!d||!d.ok)return{slug:c.slug,name:c.name,fail:true};
-   var rec=d.recent&&d.recent[0];
-   return{slug:c.slug,name:c.name,d:d,e:e,top:topOf(d.clicks),last:rec?rec.ts:0};
-  }).catch(function(){return{slug:c.slug,name:c.name,fail:true}});
- })).then(function(r){
-  if(denied){forbid();return}
+   var rc=d.recent&&d.recent[0];
+   return{slug:c.slug,name:c.name,d:d,e:(e&&e.ok?e:null),top:topOf(d.clicks),last:rc?rc.ts:0};
+  });
   rows=r;render();
   var bad=r.filter(function(x){return x.fail}).length;
-  $('status').textContent='更新於 '+new Date().toLocaleString('zh-TW')+'；共 '+r.length+' 位客戶'+(bad?'，'+bad+' 位讀取失敗':'');
+  var when=(j&&j.updated)?new Date(j.updated).toLocaleString('zh-TW'):'—';
+  $('status').textContent='資料更新於 '+when+'（每 10 分鐘自動更新）；共 '+r.length+' 位客戶'+(bad?'，'+bad+' 位讀取失敗':'');
+ }).catch(function(){
+  $('status').textContent='讀取 data.json 失敗，請稍後重新整理';
  });
 }
 
