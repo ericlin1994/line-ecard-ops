@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 抓取電子名片後端（Apps Script）各客戶統計，輸出 data.json。
-# 用途：營運總覽頁改讀這份同源快取，避免瀏覽器即時直連 Apps Script 時
-#       因該端點間歇性卡死（~50-60% 成功率）而整頁轉圈。
+# 抓取電子名片後端（Apps Script）各客戶統計，加密後輸出 data.enc。
+# 用途：營運總覽頁改讀這份同源快取（用 OP_KEY 加密），避免：
+#   1) 瀏覽器即時直連 Apps Script 時因該端點間歇性卡死（~50-60% 成功率）而整頁轉圈
+#   2) 客戶統計明文放在 public repo 而外洩
 # 由 .github/workflows/refresh.yml 定時執行。
 set -u
 
@@ -34,5 +35,8 @@ for s in $SLUGS; do
   printf '"%s":{"d":%s,"e":%s}' "$s" "${d:-null}" "${e:-null}" >> "$tmp"
 done
 printf '}}\n' >> "$tmp"
-mv "$tmp" data.json
-echo "wrote data.json ($(wc -c < data.json) bytes)"
+
+# 用 OP_KEY 加密（openssl PBKDF2 + AES-256-CBC），輸出 base64 到 data.enc
+openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass env:OP_KEY -in "$tmp" -out data.enc -base64
+rm -f "$tmp" data.json
+echo "wrote data.enc ($(wc -c < data.enc) bytes)"

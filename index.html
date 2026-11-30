@@ -225,13 +225,38 @@ function errsOf(reasons){
  return ks.length?ks.map(function(k){return (REASONS[k]||k)+' '+reasons[k]}).join(' · '):'—';
 }
 
+function b64ToBytes(s){
+ var bin=atob(s.replace(/\s+/g,'')),a=new Uint8Array(bin.length);
+ for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+ return a;
+}
+// 讀同源加密快取 data.enc（GitHub Action 用 OP_KEY 加密、每 10 分鐘更新），
+// 在瀏覽器端用同一把 OP_KEY 解密 —— 資料不公開，且不必即時直連不穩的 Apps Script。
+function loadData(){
+ var key=getKey();
+ if(!key)return Promise.reject(new Error('no key'));
+ return fetch('data.enc?_='+Date.now()).then(function(r){return r.text()}).then(function(b64){
+  var all=b64ToBytes(b64);
+  var magic=String.fromCharCode(all[0],all[1],all[2],all[3],all[4],all[5],all[6],all[7]);
+  if(magic!=='Salted__')throw new Error('bad format');
+  var salt=all.slice(8,16),ct=all.slice(16);
+  var enc=new TextEncoder();
+  return crypto.subtle.importKey('raw',enc.encode(key),'PBKDF2',false,['deriveBits']).then(function(km){
+   return crypto.subtle.deriveBits({name:'PBKDF2',salt:salt,iterations:100000,hash:'SHA-256'},km,384);
+  }).then(function(bits){
+   var b=new Uint8Array(bits),k=b.slice(0,32),iv=b.slice(32,48);
+   return crypto.subtle.importKey('raw',k,{name:'AES-CBC'},false,['decrypt']).then(function(ck){
+    return crypto.subtle.decrypt({name:'AES-CBC',iv:iv},ck,ct);
+   });
+  }).then(function(dec){return JSON.parse(new TextDecoder().decode(dec))});
+ });
+}
+
 function fetchAll(){
  var list=loadList();
  $('appMsg').textContent='';
  $('status').textContent='讀取中…';
- // 讀同源快取 data.json（由 GitHub Action 每 10 分鐘用 curl 重試抓取、保證讀得到），
- // 不再即時直連 Apps Script（該端點間歇性卡死，會讓整頁轉圈）。
- return fetch('data.json?_='+Date.now()).then(function(r){return r.json()}).then(function(j){
+ return loadData().then(function(j){
   var m=(j&&j.rows)||{};
   var r=list.map(function(c){
    var rec=m[c.slug],d=rec&&rec.d,e=rec&&rec.e;
@@ -243,8 +268,9 @@ function fetchAll(){
   var bad=r.filter(function(x){return x.fail}).length;
   var when=(j&&j.updated)?new Date(j.updated).toLocaleString('zh-TW'):'—';
   $('status').textContent='資料更新於 '+when+'（每 10 分鐘自動更新）；共 '+r.length+' 位客戶'+(bad?'，'+bad+' 位讀取失敗':'');
- }).catch(function(){
-  $('status').textContent='讀取 data.json 失敗，請稍後重新整理';
+ }).catch(function(err){
+  if(String(err&&err.message)==='no key'){forbid();return}
+  $('status').textContent='讀取資料失敗（金鑰錯誤或快取尚未產生），請確認 OP_KEY 後重新整理';
  });
 }
 
