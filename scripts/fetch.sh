@@ -13,30 +13,42 @@ if [ -z "$KEY" ]; then echo "OP_KEY missing" >&2; exit 1; fi
 # 客戶清單（與 index.html 的 DEFAULTS 同步）
 SLUGS="chunmei tc-fez-glass be robert quanzhi cavin carolyn ethan movenpick-sofa linmu jerrywu cc glazier jet juhui"
 
-# 抓一個 query，最多重試 6 次（吸收 Apps Script 的間歇卡死）
+# 抓一個 query，最多重試 4 次（吸收 Apps Script 的間歇卡死）
 fetch() {
   local q="$1" b=""
-  for _ in 1 2 3 4 5 6; do
-    b=$(curl -sL --http1.1 -m 25 "$EXEC?$q&key=$KEY" || true)
+  for _ in 1 2 3 4; do
+    b=$(curl -sL --http1.1 -m 15 "$EXEC?$q&key=$KEY" || true)
     if printf '%s' "$b" | grep -q '"ok":true'; then printf '%s' "$b"; return 0; fi
-    sleep 2
+    sleep 1
   done
   return 1
 }
+export -f fetch
+export EXEC KEY
 
-tmp="$(mktemp)"
+tmpdir="$(mktemp -d)"
+
+# 並行抓取（每客戶一個 job，內含 stats + errs）
+for s in $SLUGS; do
+  (
+    d="$(fetch "stats=$s" || true)"
+    e="$(fetch "errs=$s" || true)"
+    printf '"%s":{"d":%s,"e":%s}' "$s" "${d:-null}" "${e:-null}" > "$tmpdir/$s"
+  ) &
+done
+wait
+
+tmp="$tmpdir/all.json"
 printf '{"updated":%s,"rows":{' "$(date +%s)000" > "$tmp"
 first=1
 for s in $SLUGS; do
-  d="$(fetch "stats=$s" || true)"
-  e="$(fetch "errs=$s" || true)"
   [ $first -eq 0 ] && printf ',' >> "$tmp"
   first=0
-  printf '"%s":{"d":%s,"e":%s}' "$s" "${d:-null}" "${e:-null}" >> "$tmp"
+  cat "$tmpdir/$s" >> "$tmp"
 done
 printf '}}\n' >> "$tmp"
 
 # 用 OP_KEY 加密（openssl PBKDF2 + AES-256-CBC），輸出 base64 到 data.enc
 openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass env:OP_KEY -in "$tmp" -out data.enc -base64
-rm -f "$tmp" data.json
+rm -rf "$tmpdir" data.json
 echo "wrote data.enc ($(wc -c < data.enc) bytes)"
