@@ -101,7 +101,7 @@ summary{cursor:pointer;font-weight:600}
 <script>
 (function(){
 'use strict';
-var API='https://script.google.com/macros/s/AKfycbz6-2txbuJk2l3xJCWM7KoemrFPM-rpZuxvcd2A8Jk126LTu5qhBZgup7dicVsA3649/exec';
+var API='https://ecard-ops-api.pages.dev'; // 經 Cloudflare Pages Function 中繼到 Apps Script（繞過使用者在 HTTP/2 下對 script.google.com /exec 卡死的問題；見 card-product/ops-api）
 var KEY_K='ops_key', LIST_K='ops_clients', IGN_K='ops_ignore';
 var DEFAULTS=[
  {slug:'chunmei',name:'永慶房屋 劉春美 Michelle'},
