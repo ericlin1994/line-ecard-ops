@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 抓取電子名片後端（Apps Script）各客戶統計，加密後輸出 data.enc。
+# 抓取電子名片後端（經 Cloudflare 代理 → Apps Script）各客戶統計，加密後輸出 data.enc。
 # 用途：營運總覽頁改讀這份同源快取（用 OP_KEY 加密），避免：
 #   1) 瀏覽器即時直連 Apps Script 時因該端點間歇性卡死（~50-60% 成功率）而整頁轉圈
 #   2) 客戶統計明文放在 public repo 而外洩
 # 由 .github/workflows/refresh.yml 定時執行。
 set -u
 
-EXEC="${EXEC_URL:-https://script.google.com/macros/s/AKfycbz6-2txbuJk2l3xJCWM7KoemrFPM-rpZuxvcd2A8Jk126LTu5qhBZgup7dicVsA3649/exec}"
+EXEC="${EXEC_URL:-https://ecard-ops-api.pages.dev}"
 KEY="${OP_KEY:-}"
 if [ -z "$KEY" ]; then echo "OP_KEY missing" >&2; exit 1; fi
 
