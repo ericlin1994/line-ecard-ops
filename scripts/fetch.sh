@@ -11,7 +11,7 @@ KEY="${OP_KEY:-}"
 if [ -z "$KEY" ]; then echo "OP_KEY missing" >&2; exit 1; fi
 
 # 客戶清單（與 index.html 的 DEFAULTS 同步）
-SLUGS="chunmei tc-fez-glass be robert quanzhi cavin carolyn ethan movenpick-sofa linmu jerrywu cc glazier jet juhui"
+SLUGS="chunmei tc-fez-glass be robert quanzhi cavin carolyn ethan movenpick-sofa linmu jerrywu cc glazier jet juhui liferenew"
 
 # 抓一個 query，最多重試 4 次（吸收 Apps Script 的間歇卡死）
 fetch() {
